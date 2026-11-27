@@ -1,8 +1,8 @@
 {
   "$schema": "https://anthropic.com/claude-code/plugin.schema.json",
   "name": "concierge-finance",
-  "version": "0.3.0",
-  "description": "Tracks personal spending from Chase/BoA statement exports (CSV/OFX/QFX). Parses and categorizes transactions locally via Ollama into a SQLite store, answers spending/trend questions. Bank data never leaves the machine.",
+  "version": "0.4.0",
+  "description": "Tracks personal spending from Chase/BoA statement exports (CSV/OFX/QFX). Parses and categorizes transactions locally via Ollama into a SQLite store, answers spending/trend questions. Bank data never leaves the machine. Also ships an unclaimed-property skill: find, claim and track money held by US states.",
   "author": {
     "name": "Mike",
     "email": "admin@cavemancompany.co"
