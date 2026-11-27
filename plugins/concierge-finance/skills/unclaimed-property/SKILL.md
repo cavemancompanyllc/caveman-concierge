@@ -99,6 +99,10 @@ claimed creates duplicates.
 
 ### 3. Match
 
+Compare addresses loosely: house number plus street name. Ignore suffix and
+case differences (Ln/Lane, Dr/Drive) and ZIP+4. Holders report addresses
+inconsistently, so the same property can appear in two spellings.
+
 Sort every hit for the user's name into one of three groups:
 
 - **Likely theirs**: the address matches a known address. Present it with
