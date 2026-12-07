@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import os
 import ssl
+import subprocess
 import sys
 import time
 import urllib.parse
@@ -44,7 +45,12 @@ def api_up(url: str) -> bool:
 def open_vault(name: str) -> None:
     uri = "obsidian://open?vault=" + urllib.parse.quote(name)
     if sys.platform == "win32":
-        os.startfile(uri)  # noqa: S606 - URI handler, no shell
+        # Obsidian attaches to its parent's console, which would keep a scheduled job's
+        # window open after the job ends, so open the URI from a console-less child.
+        subprocess.run(
+            [sys.executable, "-c", "import os, sys; os.startfile(sys.argv[1])", uri],
+            creationflags=subprocess.DETACHED_PROCESS, stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     elif sys.platform == "darwin":
         os.spawnlp(os.P_NOWAIT, "open", "open", uri)
     else:
