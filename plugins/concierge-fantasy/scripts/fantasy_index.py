@@ -1374,10 +1374,11 @@ def cmd_sync_weekly_rankings(season: int, week: int, force: bool) -> None:
 # exists (Sleeper gets 1 - weight). The heuristic is mostly a recency-weighted
 # average of the last 3 games, and recent form predicts poorly: in a 2026
 # backtest (weeks 2-15, close same-position pairs within 8 FantasyPros ranks)
-# every bit of heuristic weight made WR picks worse. Sleeper alone picked the
-# higher scorer 53.9% of the time, the old 50/50 blend 50.2%. Positions not
-# listed keep the original even split.
-HEURISTIC_BLEND_WEIGHT = {"WR": 0.0}
+# every bit of heuristic weight made picks worse at every skill position.
+# Sleeper alone vs the old 50/50 blend picked the higher scorer: QB 57.8% vs
+# 55.7%, RB 58.3% vs 55.5%, WR 53.9% vs 50.2%, TE 60.8% vs 57.2%. K and DEF
+# were not backtested and keep the original even split.
+HEURISTIC_BLEND_WEIGHT = {"QB": 0.0, "RB": 0.0, "WR": 0.0, "TE": 0.0}
 DEFAULT_HEURISTIC_BLEND_WEIGHT = 0.5
 
 
@@ -1386,8 +1387,8 @@ def cmd_blend_projections(season: int, week: int, force: bool) -> None:
     row optimize-sleeper already reads, instead of adding a parallel table
     nothing else looks at. Point-valued signals (project's in-house
     heuristic, Sleeper's weekly projection) are combined into proj_points
-    with a per-position weight (HEURISTIC_BLEND_WEIGHT; WR uses Sleeper's
-    number alone when it exists); FantasyPros' weekly ECR is rank-only (no points), so it's
+    with a per-position weight (HEURISTIC_BLEND_WEIGHT; QB/RB/WR/TE use
+    Sleeper's number alone when it exists, K/DEF average both); FantasyPros' weekly ECR is rank-only (no points), so it's
     attached as blend_note context for the report/optimizer output to
     surface, not folded into the number itself. A player with no prior-
     week history has no heuristic row at all (see project's docstring) --

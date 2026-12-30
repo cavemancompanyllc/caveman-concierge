@@ -70,9 +70,10 @@ subcommands that actually exist in `"${CLAUDE_PLUGIN_ROOT}/scripts/fantasy_index
 - `python "${CLAUDE_PLUGIN_ROOT}/scripts/fantasy_index.py" blend-projections --season N --week N
   [--force]` — folds `weekly_rankings`' point-valued signals (in-house
   heuristic + Sleeper projection) into the same `projections.proj_points`
-  row `optimize-sleeper`/`report` already read, averaged per position (WR uses
-  Sleeper's projection alone when it exists: the heuristic's recent-form
-  signal backtested worse than a coin flip at WR); attaches
+  row `optimize-sleeper`/`report` already read, weighted per position (QB/RB/WR/TE use
+  Sleeper's projection alone when it exists: adding the heuristic's
+  recent-form signal backtested worse at every skill position; K/DEF
+  still average both); attaches
   FantasyPros' rank as `blend_note` context (a rank alone isn't a point
   value, so it isn't blended into the number). Run AFTER `project` and
   `sync-weekly-rankings` each week — refuses a second run in a row without
