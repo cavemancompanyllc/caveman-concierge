@@ -1370,12 +1370,24 @@ def cmd_sync_weekly_rankings(season: int, week: int, force: bool) -> None:
     print(f"  upserted {n_sleeper} Sleeper weekly projection rows")
 
 
+# Weight the in-house heuristic gets when Sleeper's weekly projection also
+# exists (Sleeper gets 1 - weight). The heuristic is mostly a recency-weighted
+# average of the last 3 games, and recent form predicts poorly: in a 2026
+# backtest (weeks 2-15, close same-position pairs within 8 FantasyPros ranks)
+# every bit of heuristic weight made WR picks worse. Sleeper alone picked the
+# higher scorer 53.9% of the time, the old 50/50 blend 50.2%. Positions not
+# listed keep the original even split.
+HEURISTIC_BLEND_WEIGHT = {"WR": 0.0}
+DEFAULT_HEURISTIC_BLEND_WEIGHT = 0.5
+
+
 def cmd_blend_projections(season: int, week: int, force: bool) -> None:
     """Folds weekly-rankings' two extra signals into the same projections
     row optimize-sleeper already reads, instead of adding a parallel table
     nothing else looks at. Point-valued signals (project's in-house
-    heuristic, Sleeper's weekly projection) are simple-averaged into
-    proj_points; FantasyPros' weekly ECR is rank-only (no points), so it's
+    heuristic, Sleeper's weekly projection) are combined into proj_points
+    with a per-position weight (HEURISTIC_BLEND_WEIGHT; WR uses Sleeper's
+    number alone when it exists); FantasyPros' weekly ECR is rank-only (no points), so it's
     attached as blend_note context for the report/optimizer output to
     surface, not folded into the number itself. A player with no prior-
     week history has no heuristic row at all (see project's docstring) --
@@ -1395,7 +1407,7 @@ def cmd_blend_projections(season: int, week: int, force: bool) -> None:
         row = conn.execute(
             "SELECT method FROM projections WHERE season = ? AND week = ? LIMIT 1", (season, week),
         ).fetchone()
-        if row and row["method"] == "blended-v1":
+        if row and (row["method"] or "").startswith("blended-"):
             print(f"projections for season {season} week {week} already blended — "
                   "run project again first, or pass --force to reblend on top of the current value")
             conn.close()
@@ -1404,10 +1416,12 @@ def cmd_blend_projections(season: int, week: int, force: bool) -> None:
     heuristic = {r["player_id"]: r["proj_points"] for r in conn.execute(
         "SELECT player_id, proj_points FROM projections WHERE season = ? AND week = ?", (season, week),
     ).fetchall()}
-    sleeper_proj = {r["player_id"]: r["proj_points"] for r in conn.execute(
-        "SELECT player_id, proj_points FROM weekly_rankings WHERE season = ? AND week = ? "
+    sleeper_rows = conn.execute(
+        "SELECT player_id, proj_points, position FROM weekly_rankings WHERE season = ? AND week = ? "
         "AND source = 'sleeper' AND player_id IS NOT NULL", (season, week),
-    ).fetchall()}
+    ).fetchall()
+    sleeper_proj = {r["player_id"]: r["proj_points"] for r in sleeper_rows}
+    sleeper_pos = {r["player_id"]: r["position"] for r in sleeper_rows}
     fp_rank = {r["player_id"]: (r["position"], r["pos_rank"]) for r in conn.execute(
         "SELECT player_id, position, pos_rank FROM weekly_rankings WHERE season = ? AND week = ? "
         "AND source = 'fantasypros' AND player_id IS NOT NULL", (season, week),
@@ -1415,16 +1429,17 @@ def cmd_blend_projections(season: int, week: int, force: bool) -> None:
 
     n = 0
     for player_id in set(heuristic) | set(sleeper_proj):
-        values, used = [], []
-        if heuristic.get(player_id) is not None:
-            values.append(heuristic[player_id])
-            used.append("heuristic")
-        if sleeper_proj.get(player_id) is not None:
-            values.append(sleeper_proj[player_id])
-            used.append("sleeper")
-        if not values:
+        h, s = heuristic.get(player_id), sleeper_proj.get(player_id)
+        if h is None and s is None:
             continue
-        blended = round(sum(values) / len(values), 2)
+        if h is not None and s is not None:
+            w = HEURISTIC_BLEND_WEIGHT.get(sleeper_pos.get(player_id), DEFAULT_HEURISTIC_BLEND_WEIGHT)
+            blended = round(w * h + (1 - w) * s, 2)
+            used = ["heuristic", "sleeper"] if w > 0 else ["sleeper"]
+        elif h is not None:
+            blended, used = round(h, 2), ["heuristic"]
+        else:
+            blended, used = round(s, 2), ["sleeper"]
         note_parts = ["+".join(used)]
         if player_id in fp_rank:
             pos, rank = fp_rank[player_id]
@@ -1433,7 +1448,7 @@ def cmd_blend_projections(season: int, week: int, force: bool) -> None:
         blend_note = " / ".join(note_parts)
         conn.execute(
             "INSERT INTO projections (player_id, season, week, proj_points, method, blend_note, generated_at) "
-            "VALUES (?, ?, ?, ?, 'blended-v1', ?, strftime('%Y-%m-%dT%H:%M:%SZ','now')) "
+            "VALUES (?, ?, ?, ?, 'blended-v2', ?, strftime('%Y-%m-%dT%H:%M:%SZ','now')) "
             "ON CONFLICT(player_id, season, week) DO UPDATE SET "
             "proj_points=excluded.proj_points, method=excluded.method, blend_note=excluded.blend_note, "
             "generated_at=excluded.generated_at",
@@ -1442,7 +1457,7 @@ def cmd_blend_projections(season: int, week: int, force: bool) -> None:
         n += 1
     conn.commit()
     conn.close()
-    print(f"blended {n} projections for season {season} week {week} (method blended-v1)")
+    print(f"blended {n} projections for season {season} week {week} (method blended-v2)")
 
 
 def _slot_eligible(position: str | None, slot: str) -> bool:
